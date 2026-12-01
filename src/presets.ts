@@ -60,7 +60,7 @@ export const PROVIDERS: Record<"ru" | "eu", { provider: Provider; note: string; 
 		},
 		{
 			defaultOn: false,
-			note: "Yandex AI Studio, OpenAI-compatible. Replace FOLDER_ID with your Yandex Cloud folder. Tool calling with Pi not verified yet.",
+			note: "Yandex AI Studio, OpenAI-compatible. Replace FOLDER_ID with your Yandex Cloud folder (GET /v1/models lists it). Pi tool calling verified with DeepSeek V4.1 Flash on 2026-12-02.",
 			provider: {
 				id: "yandex",
 				label: "Yandex Cloud Foundation Models",
@@ -70,9 +70,16 @@ export const PROVIDERS: Record<"ru" | "eu", { provider: Provider; note: string; 
 				quirks: { uniqueToolCallIds: true },
 				models: [
 					{
+						id: "deepseek-v4.1-flash",
+						label: "DeepSeek V4.1 Flash (Yandex)",
+						upstream: "gpt://FOLDER_ID/deepseek-v4.1-flash/latest",
+						contextWindow: 128000,
+						maxTokens: 8192
+					},
+					{
 						id: "yandexgpt",
-						label: "YandexGPT 5 Pro",
-						upstream: "gpt://FOLDER_ID/yandexgpt/latest",
+						label: "YandexGPT 5.1",
+						upstream: "gpt://FOLDER_ID/yandexgpt-5.1/latest",
 						contextWindow: 32768,
 						maxTokens: 8000
 					}
@@ -110,7 +117,7 @@ export const PROVIDERS: Record<"ru" | "eu", { provider: Provider; note: string; 
 		},
 		{
 			defaultOn: false,
-			note: "xAI Grok API (OpenAI-compatible).",
+			note: "xAI Grok API (OpenAI-compatible). Pi tool calling verified with Grok 4.20 on 2026-12-02.",
 			provider: {
 				id: "xai",
 				label: "xAI Grok",
@@ -118,7 +125,7 @@ export const PROVIDERS: Record<"ru" | "eu", { provider: Provider; note: string; 
 				baseUrl: "https://api.x.ai/v1",
 				keyEnv: "VIBECHAT_XAI_KEY",
 				models: [
-					{ id: "grok-4-fast", label: "Grok 4 Fast", upstream: "grok-4-fast-non-reasoning", contextWindow: 2000000, maxTokens: 8192 }
+					{ id: "grok-4.20", label: "Grok 4.20", upstream: "grok-4.20-0309-non-reasoning", contextWindow: 2000000, maxTokens: 8192 }
 				]
 			}
 		}
