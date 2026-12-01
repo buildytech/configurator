@@ -1,0 +1,50 @@
+/* UI8Kit-style tokens (shadcn HSL), no external fonts or assets. */
+:root {
+	--background: 0 0% 100%;
+	--foreground: 222 47% 11%;
+	--muted: 210 40% 96%;
+	--muted-foreground: 215 16% 47%;
+	--border: 214 32% 91%;
+	--primary: 222 47% 11%;
+	--primary-foreground: 210 40% 98%;
+	--destructive: 0 72% 51%;
+	--success: 142 71% 30%;
+	--radius: 0.5rem;
+	--spacing: 0.25rem;
+	color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+	:root {
+		--background: 222 47% 7%;
+		--foreground: 210 40% 98%;
+		--muted: 217 33% 14%;
+		--muted-foreground: 215 20% 65%;
+		--border: 217 33% 20%;
+		--primary: 210 40% 98%;
+		--primary-foreground: 222 47% 11%;
+	}
+}
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, sans-serif; background: hsl(var(--background)); color: hsl(var(--foreground)); line-height: 1.5; }
+.container { max-width: 72rem; margin: 0 auto; padding: calc(var(--spacing) * 6); }
+h1 { font-size: 1.75rem; margin: 0 0 calc(var(--spacing) * 2); }
+h2 { font-size: 1.125rem; margin: calc(var(--spacing) * 6) 0 calc(var(--spacing) * 2); }
+p.lead, .muted { color: hsl(var(--muted-foreground)); }
+.grid { display: grid; gap: calc(var(--spacing) * 3); grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); }
+.card { border: 1px solid hsl(var(--border)); border-radius: var(--radius); padding: calc(var(--spacing) * 4); background: hsl(var(--background)); }
+button.card { text-align: left; cursor: pointer; font: inherit; color: inherit; }
+button.card[aria-pressed="true"] { outline: 2px solid hsl(var(--primary)); }
+.card h3 { margin: 0 0 var(--spacing); font-size: 1rem; }
+label { display: flex; gap: calc(var(--spacing) * 2); align-items: flex-start; margin: calc(var(--spacing) * 1.5) 0; }
+label.field { flex-direction: column; gap: var(--spacing); }
+input[type="text"], input[type="url"], select, textarea { font: inherit; color: inherit; background: hsl(var(--muted)); border: 1px solid hsl(var(--border)); border-radius: var(--radius); padding: calc(var(--spacing) * 2); width: 100%; }
+textarea { font-family: ui-monospace, monospace; font-size: 0.8125rem; min-height: 24rem; }
+.row { display: flex; flex-wrap: wrap; gap: calc(var(--spacing) * 2); }
+.btn { font: inherit; border: 0; border-radius: var(--radius); padding: calc(var(--spacing) * 2) calc(var(--spacing) * 4); background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); cursor: pointer; }
+.btn.secondary { background: hsl(var(--muted)); color: hsl(var(--foreground)); border: 1px solid hsl(var(--border)); }
+pre { background: hsl(var(--muted)); border-radius: var(--radius); padding: calc(var(--spacing) * 3); overflow-x: auto; white-space: pre-wrap; word-break: break-all; }
+.ok { color: hsl(var(--success)); }
+.bad { color: hsl(var(--destructive)); }
+.cols { display: grid; gap: calc(var(--spacing) * 6); grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+@media (max-width: 56rem) { .cols { grid-template-columns: 1fr; } }
+small { color: hsl(var(--muted-foreground)); }

@@ -1,0 +1,196 @@
+// Presets of the configurator: data only, no secrets. Provider keys are environment variables (keyEnv) that the
+// installer asks for on the operator's machine; the configurator never sees them.
+
+export type Profile = "saas-ru" | "saas-eu" | "private-server" | "private-browser";
+
+export type Model = {
+	id: string;
+	label: string;
+	upstream: string;
+	contextWindow: number;
+	maxTokens: number;
+	price?: { inputPer1M: number; outputPer1M: number };
+};
+
+export type Provider = {
+	id: string;
+	label: string;
+	jurisdiction: "ru" | "eu" | "us" | "global";
+	baseUrl: string;
+	keyEnv: string;
+	headers?: Record<string, string>;
+	quirks?: { uniqueToolCallIds?: boolean; echoFields?: string[] };
+	body?: Record<string, unknown>;
+	models: Model[];
+};
+
+export type Edition = Record<string, unknown> & {
+	schemaVersion: 1;
+	edition: string;
+	profile: Profile;
+	contour: "ru" | "eu" | "global";
+	runtimes: string[];
+	providers: Provider[];
+	templates: string[];
+};
+
+/** Providers offered per contour. The first enabled one is the default model menu entry. */
+export const PROVIDERS: Record<"ru" | "eu", { provider: Provider; note: string; defaultOn: boolean }[]> = {
+	ru: [
+		{
+			defaultOn: true,
+			note: "Default. Tool calling with Pi verified (vibechat-desktop ADR 0002 step 5).",
+			provider: {
+				id: "cloudru",
+				label: "Cloud.ru GigaChat-4",
+				jurisdiction: "ru",
+				baseUrl: "https://foundation-models.api.cloud.ru/v1",
+				keyEnv: "VIBECHAT_CLOUDRU_KEY",
+				quirks: { echoFields: ["tool_state_id"] },
+				models: [
+					{
+						id: "gigachat-4",
+						label: "GigaChat-4 708B",
+						upstream: "GigaChat/GigaChat-4-708B-A41",
+						contextWindow: 1000000,
+						maxTokens: 8192
+					}
+				]
+			}
+		},
+		{
+			defaultOn: false,
+			note: "Yandex AI Studio, OpenAI-compatible. Replace FOLDER_ID with your Yandex Cloud folder. Tool calling with Pi not verified yet.",
+			provider: {
+				id: "yandex",
+				label: "Yandex Cloud Foundation Models",
+				jurisdiction: "ru",
+				baseUrl: "https://llm.api.cloud.yandex.net/v1",
+				keyEnv: "VIBECHAT_YANDEX_KEY",
+				quirks: { uniqueToolCallIds: true },
+				models: [
+					{
+						id: "yandexgpt",
+						label: "YandexGPT 5 Pro",
+						upstream: "gpt://FOLDER_ID/yandexgpt/latest",
+						contextWindow: 32768,
+						maxTokens: 8000
+					}
+				]
+			}
+		},
+		{
+			defaultOn: false,
+			note: "Any OpenAI-compatible provider inside RU jurisdiction (for example immers). Edit the address and model.",
+			provider: {
+				id: "rucompat",
+				label: "OpenAI-compatible (RU)",
+				jurisdiction: "ru",
+				baseUrl: "https://api.example.ru/v1",
+				keyEnv: "VIBECHAT_RUCOMPAT_KEY",
+				models: [{ id: "model", label: "Model", upstream: "model", contextWindow: 131072, maxTokens: 8192 }]
+			}
+		}
+	],
+	eu: [
+		{
+			defaultOn: true,
+			note: "OpenRouter (credits sold as a product feature, not as raw model access).",
+			provider: {
+				id: "openrouter",
+				label: "OpenRouter",
+				jurisdiction: "global",
+				baseUrl: "https://openrouter.ai/api/v1",
+				keyEnv: "VIBECHAT_OPENROUTER_KEY",
+				headers: { "X-Title": "VibeChat" },
+				models: [
+					{ id: "gpt-oss-120b", label: "gpt-oss-120b", upstream: "openai/gpt-oss-120b", contextWindow: 131072, maxTokens: 8192 }
+				]
+			}
+		},
+		{
+			defaultOn: false,
+			note: "xAI Grok API (OpenAI-compatible).",
+			provider: {
+				id: "xai",
+				label: "xAI Grok",
+				jurisdiction: "us",
+				baseUrl: "https://api.x.ai/v1",
+				keyEnv: "VIBECHAT_XAI_KEY",
+				models: [
+					{ id: "grok-4-fast", label: "Grok 4 Fast", upstream: "grok-4-fast-non-reasoning", contextWindow: 2000000, maxTokens: 8192 }
+				]
+			}
+		}
+	]
+};
+
+export const TEMPLATES = [
+	{ id: "svelte", label: "Svelte (Vite, SPA, JSON fixtures)" },
+	{ id: "react", label: "React (Vite, SPA, JSON fixtures)" },
+	{ id: "templ", label: "Go templ (fastygo/starter, SSR, PocketBase)" },
+	{ id: "empty", label: "Empty (import a ZIP)" }
+];
+
+export const PROFILES: { id: Profile; title: string; text: string }[] = [
+	{ id: "saas-ru", title: "SaaS RU", text: "Your own cloud constructor in Russia: Pi agents, RU providers only, YooKassa, data on a Russian VPS." },
+	{ id: "saas-eu", title: "SaaS EU", text: "Your own cloud constructor in the EU/USA: Pi agents, OpenRouter or OpenAI-compatible providers, Robokassa." },
+	{ id: "private-server", title: "Private server", text: "One user, own server, headless (the desktop app connects over SSH). Cursor SDK with your own key, or Pi." },
+	{ id: "private-browser", title: "Private browser", text: "One user, own VPS, opened in a browser: a single isolated cell, a one-time sign-in token. Cursor SDK or Pi." }
+];
+
+/** A fresh edition for a profile with the defaults the owner agreed on (ADR 0003). */
+export function preset(profile: Profile): Edition {
+	const ru = profile === "saas-ru";
+	const saas = profile.startsWith("saas-");
+	const contour = ru ? "ru" : "eu";
+	const providers = PROVIDERS[contour].filter((p) => p.defaultOn).map((p) => structuredClone(p.provider));
+	const e: Edition = {
+		schemaVersion: 1,
+		edition: ru ? "vibebuildy-ru" : profile === "saas-eu" ? "vibebuildy-eu" : profile,
+		profile,
+		contour,
+		dataRegion: ru ? "ru" : "eu",
+		channel: "stable",
+		runtimes: saas ? ["pi"] : ["pi", "cursor-sdk"],
+		providers,
+		templates: ["svelte", "react", "templ"]
+	};
+	if (saas) {
+		e.auth = ru ? { kind: "pocketbase" } : { kind: "oidc", issuers: [{ issuer: "https://auth.example.com", label: "Sign in", registration: "dcr" }] };
+		e.access = { signup: "invite", questionnaire: true, previewModeration: "manual" };
+		e.billing = ru
+			? { gateway: "yookassa", currency: "RUB", mode: "fake", creditsPerUnit: 1, fiscal: "54fz" }
+			: { gateway: "robokassa", currency: "EUR", mode: "fake", creditsPerUnit: 100, fiscal: "none" };
+		e.plans = ru
+			? [
+					{ id: "start", name: "Start", price: 2000, period: "month", credits: 2000, limits: { cells: 1, projects: 5, members: 1, sleepAfterMinutes: 30 } },
+					{ id: "pro", name: "Pro", price: 5000, period: "month", credits: 5000, limits: { cells: 1, projects: 20, members: 3, sleepAfterMinutes: 60 } },
+					{ id: "team", name: "Team", price: 20000, period: "month", credits: 20000, limits: { cells: 3, projects: 100, members: 10, sleepAfterMinutes: 120 } }
+				]
+			: [
+					{ id: "start", name: "Start", price: 25, period: "month", credits: 2500, limits: { cells: 1, projects: 5, members: 1, sleepAfterMinutes: 30 } },
+					{ id: "pro", name: "Pro", price: 60, period: "month", credits: 6000, limits: { cells: 1, projects: 20, members: 3, sleepAfterMinutes: 60 } }
+				];
+		e.creditPacks = ru
+			? [
+					{ id: "c1000", price: 1000, credits: 1000 },
+					{ id: "c5000", price: 5000, credits: 5000 }
+				]
+			: [{ id: "c1000", price: 10, credits: 1000 }];
+		e.branding = { name: ru ? "VibeBuildy" : "VibeBuildy EU", appDomain: ru ? "app.example.ru" : "app.example.com", previewDomain: ru ? "preview.example-usercontent.ru" : "preview.example-usercontent.com" };
+		e.legal = { operatorName: "", operatorContact: "", offer: ru ? "offer-ru-v1" : "terms-eu-v1", privacy: ru ? "pd-policy-ru-v1" : "privacy-eu-v1", ...(ru ? {} : { cookies: "cookies-eu-v1", dpa: "dpa-eu-v1" }) };
+	} else {
+		e.branding = { name: "VibeChat", appDomain: "localhost", previewDomain: "preview.localhost" };
+	}
+	return e;
+}
+
+/** The install command for an edition file saved next to it as edition.json. */
+export function installCommand(e: Edition): string {
+	const url = "https://github.com/buildytech/control-plane/releases/latest/download/install.sh";
+	if (e.profile === "private-server") {
+		return "Desktop app: Start screen > Set up a new server (the existing wizard), then copy edition.json to /var/lib/vibechat/edition.json";
+	}
+	return `curl -fsSL ${url} -o install.sh && sh install.sh --edition ./edition.json`;
+}
