@@ -62,6 +62,20 @@ test("license tiers: regular is private only, extended runs every profile", asyn
 	for (const n of ["VPS_HOST", "VPS_USER", "SSH_KEY", "LICENSE_FILE", "SECRETS_AGE", "CP_YOOKASSA_SECRET_KEY", "CP_MASTER_KEY"]) assert.ok(names.includes(n), n);
 });
 
+test("private editions: deploy secrets have no CP_* names, and the server preparation is stated", async () => {
+	const { deploySecrets, privateServerPrep, applyAgent, preset, isPrivate } = await import("../src/presets.ts");
+	assert.ok(isPrivate("private-browser") && isPrivate("private-server") && !isPrivate("saas-eu"));
+	const e = applyAgent(preset("private-browser"), "both");
+	const names = deploySecrets(e).map((x) => x.name);
+	for (const n of ["VPS_HOST", "VPS_USER", "SSH_KEY", "VPS_KNOWN_HOSTS", "LICENSE_FILE", "CURSOR_API_KEY"]) assert.ok(names.includes(n), n);
+	assert.ok(!names.some((n) => n.startsWith("CP_")), names.join(" "));
+	assert.ok(names.includes(e.providers[0].keyEnv));
+	const cursorOnly = deploySecrets(applyAgent(preset("private-browser"), "cursor-sdk")).map((x) => x.name);
+	assert.ok(cursorOnly.includes("CURSOR_API_KEY") && !cursorOnly.some((n) => n.startsWith("VIBECHAT_")), cursorOnly.join(" "));
+	assert.ok(privateServerPrep(e).join("\n").includes("80 and 443"));
+	assert.ok(!privateServerPrep(preset("private-server")).join("\n").includes("80 and 443"));
+});
+
 test("security levels", () => {
 	const e = preset("saas-eu");
 	for (const s of ["hardware", "max"]) {

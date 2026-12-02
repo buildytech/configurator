@@ -177,14 +177,20 @@ export const USE_TEMPLATE = "https://github.com/new?template_name=saas-template&
 
 export const CURSOR_SDK_KEY_ENV = "CURSOR_API_KEY";
 
+/** Private editions (private-server, private-browser) have no control plane: no CP_* secret, no billing. */
+export function isPrivate(profile: string): boolean {
+	return !profile.startsWith("saas-");
+}
+
 /** The repository Secrets the deploy workflow reads: fixed ones plus the raw secret names of the edition. */
 export function deploySecrets(e: Edition): { name: string; what: string }[] {
+	const priv = isPrivate(e.profile);
 	const out = [
 		{ name: "VPS_HOST", what: "server host" },
-		{ name: "VPS_USER", what: "SSH user" },
-		{ name: "SSH_KEY", what: "private SSH key of that user" },
-		{ name: "VPS_KNOWN_HOSTS", what: "ssh-keyscan line of the server (recommended)" },
-		{ name: "LICENSE_FILE", what: "content of license.json" },
+		{ name: "VPS_USER", what: priv ? "SSH user (root, or a user with passwordless sudo)" : "SSH user" },
+		{ name: "SSH_KEY", what: "private SSH key of that user (a key used only for the deploy)" },
+		{ name: "VPS_KNOWN_HOSTS", what: "line from ssh-keyscan -t ed25519 <host> (recommended)" },
+		{ name: "LICENSE_FILE", what: priv ? "content of license.json (its host is your appDomain)" : "content of license.json" },
 		{ name: "SECRETS_AGE", what: "optional: age-encrypted env file instead of the raw secrets below" }
 	];
 	const seen = new Set<string>();
@@ -195,8 +201,12 @@ export function deploySecrets(e: Edition): { name: string; what: string }[] {
 		}
 	}
 	if (e.runtimes.includes("cursor-sdk")) {
-		out.push({ name: CURSOR_SDK_KEY_ENV, what: "Cursor SDK API key (the cursor-sdk-bridge process receives it as CURSOR_API_KEY)" });
+		out.push({
+			name: CURSOR_SDK_KEY_ENV,
+			what: "your Cursor API key; the deploy stores it in the server's secrets file and removes it from the env file. Optional: leave it unset and paste the key in Studio, Settings, Models and keys"
+		});
 	}
+	if (priv) return out;
 	const bill = e.billing as { gateway?: string } | undefined;
 	if (bill?.gateway === "yookassa") out.push({ name: "CP_YOOKASSA_SHOP_ID", what: "YooKassa shop id" }, { name: "CP_YOOKASSA_SECRET_KEY", what: "YooKassa secret key" });
 	if (bill?.gateway === "robokassa")
@@ -205,7 +215,23 @@ export function deploySecrets(e: Edition): { name: string; what: string }[] {
 	return out;
 }
 
-
+/** What to prepare on the server before the first deploy of a private edition (Debian 13, amd64). */
+export function privateServerPrep(e: Edition): string[] {
+	const domain = (e.branding as { appDomain?: string } | undefined)?.appDomain || "<your domain>";
+	const out = [
+		"A fresh Debian 13 (trixie) amd64 server. The deploy installs the vibechat-server package (it carries the Cursor SDK bridge) with apt-get; nothing else to install by hand.",
+		"An SSH user for the deploy with an SSH key used only for this, and passwordless sudo (a line in /etc/sudoers.d/ such as: deploy ALL=(ALL) NOPASSWD:ALL), or use root."
+	];
+	if (e.profile === "private-browser") {
+		out.push(
+			`The A record of ${domain} points at the server; ports 80 and 443 are open. The deploy installs Caddy, which gets the TLS certificate by itself (DEPLOY_TLS=none in deploy.env if you run your own proxy).`
+		);
+	} else {
+		out.push("The server has no public site: the desktop app reaches it through an SSH tunnel.");
+	}
+	out.push("Put the server's key in VPS_KNOWN_HOSTS (ssh-keyscan -t ed25519 <host>).");
+	return out;
+}
 
 /** Agent runtimes of an edition: Pi (model providers), Cursor SDK (its own key), or both. */
 export type Agent = "pi" | "cursor-sdk" | "both";

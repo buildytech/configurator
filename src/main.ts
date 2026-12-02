@@ -1,4 +1,4 @@
-import { AGENTS, CURSOR_SDK_KEY_ENV, PROFILES, PROVIDERS, TEMPLATES, TIERS, TEMPLATE_REPO, USE_TEMPLATE, agentOf, applyAgent, deploySecrets, installCommand, preset, tierFor, type Agent, type Edition, type Profile, type Tier } from "./presets.ts";
+import { AGENTS, CURSOR_SDK_KEY_ENV, PROFILES, PROVIDERS, TEMPLATES, TIERS, TEMPLATE_REPO, USE_TEMPLATE, agentOf, applyAgent, deploySecrets, installCommand, isPrivate, preset, privateServerPrep, tierFor, type Agent, type Edition, type Profile, type Tier } from "./presets.ts";
 import { validate } from "./validate.ts";
 import { legalDocs } from "./legal.ts";
 
@@ -194,25 +194,34 @@ function render() {
 		lb.addEventListener("click", () => download(d.id + ".md", d.text));
 		row.append(lb);
 	}
-	if (state.profile.startsWith("saas-")) {
-		right.append(row, el("h2", {}, "Deploy via GitHub"));
-		const steps = el("ol", {});
-		steps.append(
-			el("li", {}, el("a", { href: USE_TEMPLATE, target: "_blank", rel: "noopener" }, "Use this template"), " (", el("a", { href: TEMPLATE_REPO, target: "_blank", rel: "noopener" }, "buildytech/saas-template"), "): create your own private repository."),
-			el("li", {}, "Replace its edition.json with the one above and commit it" + (state.security && state.security !== "basic" ? " (signed: your key goes to allowed_signers)." : ".")),
-			el("li", {}, "Prepare the server once with the install command below."),
-			el("li", {}, "Set the repository Secrets:", el("ul", {}, ...deploySecrets(state).map((x) => el("li", {}, el("code", {}, x.name), " \u2014 " + x.what)))),
-			el("li", {}, "Run the deploy workflow (dry run first). Every push of edition.json deploys again; check-update tells you about new releases.")
-		);
-		right.append(steps, el("h2", {}, "Server preparation"), el("pre", {}, installCommand(state)));
+	right.append(row, el("h2", {}, "Deploy via GitHub"));
+	const priv = isPrivate(state.profile);
+	const steps = el("ol", {});
+	steps.append(
+		el("li", {}, el("a", { href: USE_TEMPLATE, target: "_blank", rel: "noopener" }, "Use this template"), " (", el("a", { href: TEMPLATE_REPO, target: "_blank", rel: "noopener" }, "buildytech/saas-template"), "): create your own private repository (it serves SaaS and private editions)."),
+		el("li", {}, "Replace its edition.json with the one above and commit it" + (state.security && state.security !== "basic" ? " (signed: your key goes to allowed_signers)." : ".")),
+		priv
+			? el("li", {}, "Prepare the server once:", el("ul", {}, ...privateServerPrep(state).map((x) => el("li", {}, x))))
+			: el("li", {}, "Prepare the server once with the install command below."),
+		el("li", {}, "Set the repository Secrets:", el("ul", {}, ...deploySecrets(state).map((x) => el("li", {}, el("code", {}, x.name), " \u2014 " + x.what)))),
+		el("li", {}, "Run the deploy workflow (dry run first). Every push of edition.json deploys again; check-update tells you about new releases."),
+		...(priv
+			? [el("li", {}, "First sign-in: the deploy writes a one-time token to /opt/vibebuildy/first-login-token on the server (root only, never in the job log): read it once with sudo cat, sign in, delete the file. Then Settings, Agents.")]
+			: [])
+	);
+	right.append(steps);
+	if (priv) {
+		right.append(el("h2", {}, "Manual install (without GitHub)"), el("pre", {}, installCommand(state)));
 	} else {
-		right.append(row, el("h2", {}, "Install"), el("pre", {}, installCommand(state)));
+		right.append(el("h2", {}, "Server preparation"), el("pre", {}, installCommand(state)));
 	}
 	right.append(
 		el(
 			"p",
 			{ class: "muted" },
-			"The installer checks SHA256SUMS of the GitHub release, asks for the provider and payment keys on your machine (they are written to a root-only environment file, never sent to the configurator), lays out the edge, the cells, the provider gateway and, for SaaS, the control plane."
+			(isPrivate(state.profile)
+				? "The deploy checks SHA256SUMS of the GitHub releases and writes your keys to a root-only file on the server over SSH; the configurator never sees a key. The Cursor key ends up in the server's secrets file, not in its environment."
+				: "The installer checks SHA256SUMS of the GitHub release, asks for the provider and payment keys on your machine (they are written to a root-only environment file, never sent to the configurator), lays out the edge, the cells, the provider gateway and, for SaaS, the control plane.")
 		)
 	);
 	if (state.profile.startsWith("saas-")) {
