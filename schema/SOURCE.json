@@ -1,6 +1,6 @@
 {
   "repo": "buildytech/control-plane",
   "path": "schemas/edition.schema.json",
-  "commit": "10b7af832e29f6baa33d2efd932fdd1ea247868e",
-  "sha256": "ec68d9a0de0408736a9cb88e691fbfa81124e4e6faf8b01705f490af3c146e13"
+  "commit": "af461f025190541387b4cd4e27d8fae1407b65db",
+  "sha256": "8989ce8bf6aae6597a0d459574c945aaea25d36510bc4362c66258eb339eb86c"
 }

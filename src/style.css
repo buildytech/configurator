@@ -34,6 +34,7 @@ p.lead, .muted { color: hsl(var(--muted-foreground)); }
 .card { border: 1px solid hsl(var(--border)); border-radius: var(--radius); padding: calc(var(--spacing) * 4); background: hsl(var(--background)); }
 button.card { text-align: left; cursor: pointer; font: inherit; color: inherit; }
 button.card[aria-pressed="true"] { outline: 2px solid hsl(var(--primary)); }
+button.card:disabled, button.card[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }
 .card h3 { margin: 0 0 var(--spacing); font-size: 1rem; }
 label { display: flex; gap: calc(var(--spacing) * 2); align-items: flex-start; margin: calc(var(--spacing) * 1.5) 0; }
 label.field { flex-direction: column; gap: var(--spacing); }

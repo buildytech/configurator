@@ -1,4 +1,4 @@
-import { PROFILES, PROVIDERS, TEMPLATES, TIERS, TEMPLATE_REPO, USE_TEMPLATE, deploySecrets, installCommand, preset, tierFor, type Edition, type Profile, type Tier } from "./presets.ts";
+import { AGENTS, CURSOR_SDK_KEY_ENV, PROFILES, PROVIDERS, TEMPLATES, TIERS, TEMPLATE_REPO, USE_TEMPLATE, agentOf, applyAgent, deploySecrets, installCommand, preset, tierFor, type Agent, type Edition, type Profile, type Tier } from "./presets.ts";
 import { validate } from "./validate.ts";
 import { legalDocs } from "./legal.ts";
 
@@ -51,33 +51,67 @@ function render() {
 	}
 	app.append(grid);
 
+	const agent: Agent = agentOf(state);
+	const saas = state.profile.startsWith("saas-");
+	app.append(el("h2", {}, "3. Agent"));
+	app.append(el("p", { class: "muted" }, "Pi is an agent that calls the model providers you pick. The Cursor SDK is a separate standalone agent with its own Cursor key, not a model provider."));
+	const agents = el("div", { class: "grid", role: "group", "aria-label": "Agent" });
+	for (const a of AGENTS) {
+		const blocked = saas && !a.saas;
+		const reason = blocked
+			? "Not available on a SaaS profile: the operator's Cursor key may not be resold. Per-tenant Cursor keys (BYOK) are planned in ADR 0004. SaaS runs Pi through the provider gateway."
+			: a.text;
+		const b = el(
+			"button",
+			{ class: "card", type: "button", "aria-pressed": String(agent === a.id), ...(blocked ? { disabled: "", "aria-disabled": "true", title: reason } : {}) },
+			el("h3", {}, a.title),
+			el("span", { class: "muted" }, reason)
+		);
+		if (!blocked) {
+			b.addEventListener("click", () => {
+				state = applyAgent(state, a.id);
+				render();
+			});
+		}
+		agents.append(b);
+	}
+	app.append(agents);
+	if (agent === "cursor-sdk" || agent === "both") {
+		app.append(
+			el(
+				"p",
+				{},
+				"Cursor SDK key: ",
+				el("code", {}, CURSOR_SDK_KEY_ENV),
+				el("span", { class: "muted" }, " — same idea as a provider's keyEnv. On a private server set it in Studio Settings → Models and keys, or with vibechat-server set-key (stored in secrets/cursor-key). The cursor-sdk-bridge process receives it as CURSOR_API_KEY.")
+			)
+		);
+	}
+
 	const cols = el("div", { class: "cols" });
 	const left = el("div");
 	const right = el("div");
 	cols.append(left, right);
 	app.append(cols);
 
-	// Providers by contour.
-	left.append(el("h2", {}, "3. Model providers (" + (state.contour === "ru" ? "RU contour" : "EU/global") + ")"));
-	const list = PROVIDERS[state.contour === "ru" ? "ru" : "eu"];
-	for (const item of list) {
-		const on = state.providers.some((p) => p.id === item.provider.id);
-		const cb = el("input", { type: "checkbox" }) as HTMLInputElement;
-		cb.checked = on;
-		cb.addEventListener("change", () => {
-			state.providers = cb.checked ? [...state.providers, structuredClone(item.provider)] : state.providers.filter((p) => p.id !== item.provider.id);
-			render();
-		});
-		left.append(el("label", {}, cb, el("span", {}, item.provider.label + " ", el("small", {}, "(" + item.provider.keyEnv + ") " + item.note))));
-	}
-	if (state.profile.startsWith("private-")) {
-		left.append(el("p", { class: "muted" }, "Private profiles may also use the Cursor SDK with your own key (BYOK, outside the RU contour). Runtimes: " + state.runtimes.join(", ")));
-	} else {
-		left.append(el("p", { class: "muted" }, "SaaS profiles run Pi agents only (the Cursor SDK may not be resold)."));
+	// Providers: only when Pi is selected (Pi-only or Both). Cursor-only has no providers.
+	if (agent === "pi" || agent === "both") {
+		left.append(el("h2", {}, "4. Model providers (" + (state.contour === "ru" ? "RU contour" : "EU/global") + ")"));
+		const list = PROVIDERS[state.contour === "ru" ? "ru" : "eu"];
+		for (const item of list) {
+			const on = state.providers.some((p) => p.id === item.provider.id);
+			const cb = el("input", { type: "checkbox" }) as HTMLInputElement;
+			cb.checked = on;
+			cb.addEventListener("change", () => {
+				state.providers = cb.checked ? [...state.providers, structuredClone(item.provider)] : state.providers.filter((p) => p.id !== item.provider.id);
+				render();
+			});
+			left.append(el("label", {}, cb, el("span", {}, item.provider.label + " ", el("small", {}, "(" + item.provider.keyEnv + ") " + item.note))));
+		}
 	}
 
 	// Templates.
-	left.append(el("h2", {}, "4. Project templates"));
+	left.append(el("h2", {}, "5. Project templates"));
 	for (const t of TEMPLATES) {
 		const cb = el("input", { type: "checkbox" }) as HTMLInputElement;
 		cb.checked = state.templates.includes(t.id);
@@ -89,7 +123,7 @@ function render() {
 	}
 
 	// Brand, domains, operator.
-	left.append(el("h2", {}, "5. Brand, domains, operator"));
+	left.append(el("h2", {}, "6. Brand, domains, operator"));
 	const b = (state.branding ??= {}) as Record<string, string>;
 	left.append(text("Service name", b.name, (v) => (b.name = v)));
 	left.append(text("App domain", b.appDomain, (v) => (b.appDomain = v)));
@@ -99,7 +133,7 @@ function render() {
 		left.append(text("Operator (legal entity)", l.operatorName, (v) => (l.operatorName = v)));
 		left.append(text("Operator contact email", l.operatorContact, (v) => (l.operatorContact = v)));
 		const a = state.auth as { kind: string; issuers?: { issuer: string; label?: string; registration: "dcr" }[] };
-		left.append(el("h2", {}, "6. Sign-in, billing, security"));
+		left.append(el("h2", {}, "7. Sign-in, billing, security"));
 		const sel = el("select") as HTMLSelectElement;
 		for (const k of ["pocketbase", "oidc"]) sel.append(el("option", { value: k, ...(a.kind === k ? { selected: "" } : {}) }, k === "pocketbase" ? "PocketBase users (email + password)" : "OpenID Connect issuer (RFC 7591 registration)"));
 		sel.addEventListener("change", () => {

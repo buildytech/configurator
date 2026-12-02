@@ -161,7 +161,7 @@ export const TIERS: { id: Tier; title: string; price: string; text: string; prof
 		id: "extended",
 		title: "Extended",
 		price: "from 20000 RUB",
-		text: "SaaS: unlimited users (a free team or paid external users), each tenant brings their own Cursor key or uses your provider gateway. 12 months of updates.",
+		text: "SaaS: unlimited users (a free team or paid external users). The install runs Pi agents through the provider gateway. Per-tenant Cursor keys (BYOK) are planned, not available yet. 12 months of updates.",
 		profiles: ["saas-ru", "saas-eu", "private-server", "private-browser"]
 	}
 ];
@@ -174,6 +174,8 @@ export function tierFor(profile: Profile): Tier {
 /** The "Use this template" link of the SaaS template repository (Git is the control plane of an extended install). */
 export const TEMPLATE_REPO = "https://github.com/buildytech/saas-template";
 export const USE_TEMPLATE = "https://github.com/new?template_name=saas-template&template_owner=buildytech";
+
+export const CURSOR_SDK_KEY_ENV = "CURSOR_API_KEY";
 
 /** The repository Secrets the deploy workflow reads: fixed ones plus the raw secret names of the edition. */
 export function deploySecrets(e: Edition): { name: string; what: string }[] {
@@ -192,6 +194,9 @@ export function deploySecrets(e: Edition): { name: string; what: string }[] {
 			out.push({ name: p.keyEnv, what: p.label + " API key" });
 		}
 	}
+	if (e.runtimes.includes("cursor-sdk")) {
+		out.push({ name: CURSOR_SDK_KEY_ENV, what: "Cursor SDK API key (the cursor-sdk-bridge process receives it as CURSOR_API_KEY)" });
+	}
 	const bill = e.billing as { gateway?: string } | undefined;
 	if (bill?.gateway === "yookassa") out.push({ name: "CP_YOOKASSA_SHOP_ID", what: "YooKassa shop id" }, { name: "CP_YOOKASSA_SECRET_KEY", what: "YooKassa secret key" });
 	if (bill?.gateway === "robokassa")
@@ -200,8 +205,60 @@ export function deploySecrets(e: Edition): { name: string; what: string }[] {
 	return out;
 }
 
+
+
+/** Agent runtimes of an edition: Pi (model providers), Cursor SDK (its own key), or both. */
+export type Agent = "pi" | "cursor-sdk" | "both";
+
+export const AGENTS: { id: Agent; title: string; text: string; saas: boolean }[] = [
+	{ id: "pi", title: "Pi", text: "The Pi agent uses the model providers you pick below. Each provider has its own key (keyEnv).", saas: true },
+	{
+		id: "cursor-sdk",
+		title: "Cursor SDK",
+		text: "A standalone Cursor agent with your own Cursor key. Not a model provider. Private profiles only.",
+		saas: false
+	},
+	{
+		id: "both",
+		title: "Both",
+		text: "Pi (with the providers below) and the Cursor SDK (your own Cursor key) on the same private server.",
+		saas: false
+	}
+];
+
+export function agentOf(e: Edition): Agent {
+	const pi = e.runtimes.includes("pi");
+	const cur = e.runtimes.includes("cursor-sdk");
+	if (pi && cur) return "both";
+	if (cur) return "cursor-sdk";
+	return "pi";
+}
+
+const defaultProviders = (contour: Edition["contour"]): Provider[] =>
+	PROVIDERS[contour === "ru" ? "ru" : "eu"].filter((p) => p.defaultOn).map((p) => structuredClone(p.provider));
+
+/** Apply an agent choice: Pi-only is ["pi"], Cursor-only is ["cursor-sdk"] with no providers, Both is both (Pi first). */
+export function applyAgent(e: Edition, agent: Agent): Edition {
+	const out: Edition = { ...e, providers: e.providers.map((p) => structuredClone(p)) };
+	if (out.profile.startsWith("saas-")) agent = "pi";
+	if (agent === "pi") {
+		out.runtimes = ["pi"];
+		delete out.cursorSdk;
+		if (!out.providers.length) out.providers = defaultProviders(out.contour);
+	} else if (agent === "cursor-sdk") {
+		out.runtimes = ["cursor-sdk"];
+		out.cursorSdk = { keyEnv: CURSOR_SDK_KEY_ENV };
+		out.providers = [];
+	} else {
+		out.runtimes = ["pi", "cursor-sdk"];
+		out.cursorSdk = { keyEnv: CURSOR_SDK_KEY_ENV };
+		if (!out.providers.length) out.providers = defaultProviders(out.contour);
+	}
+	return out;
+}
+
 /** A fresh edition for a profile with the defaults the owner agreed on (ADR 0003). */
-export function preset(profile: Profile, tier?: Tier): Edition {
+export function preset(profile: Profile, tier?: Tier, agent?: Agent): Edition {
 	const ru = profile === "saas-ru";
 	const saas = profile.startsWith("saas-");
 	const contour = ru ? "ru" : "eu";
@@ -213,7 +270,7 @@ export function preset(profile: Profile, tier?: Tier): Edition {
 		contour,
 		dataRegion: ru ? "ru" : "eu",
 		channel: "stable",
-		runtimes: saas ? ["pi"] : ["pi", "cursor-sdk"],
+		runtimes: ["pi"],
 		providers,
 		templates: ["svelte", "react", "templ"],
 		license: tier ?? tierFor(profile)
@@ -245,7 +302,7 @@ export function preset(profile: Profile, tier?: Tier): Edition {
 	} else {
 		e.branding = { name: "VibeChat", appDomain: "localhost", previewDomain: "preview.localhost" };
 	}
-	return e;
+	return saas ? e : applyAgent(e, agent ?? "both");
 }
 
 /** The install command for an edition file saved next to it as edition.json. */

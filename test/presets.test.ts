@@ -80,3 +80,53 @@ test("the vendored schema matches its pin (schema/SOURCE.json)", async () => {
 	assert.equal(src.repo, "buildytech/control-plane");
 	assert.equal(sum, src.sha256);
 });
+
+test("agent choices: Pi-only, Cursor-only, Both", async () => {
+	const { applyAgent, agentOf, CURSOR_SDK_KEY_ENV, preset } = await import("../src/presets.ts");
+	const both = preset("private-browser");
+	assert.deepEqual(both.runtimes, ["pi", "cursor-sdk"]);
+	assert.equal(agentOf(both), "both");
+	assert.deepEqual(both.cursorSdk, { keyEnv: CURSOR_SDK_KEY_ENV });
+	assert.ok(both.providers.length > 0);
+	assert.deepEqual(validate(both), [], JSON.stringify(validate(both)));
+
+	const pi = applyAgent(both, "pi");
+	assert.deepEqual(pi.runtimes, ["pi"]);
+	assert.equal(pi.cursorSdk, undefined);
+	assert.ok(pi.providers.length > 0);
+	assert.deepEqual(validate(pi), [], "pi-only: " + JSON.stringify(validate(pi)));
+
+	const cur = applyAgent(preset("private-server"), "cursor-sdk");
+	assert.deepEqual(cur.runtimes, ["cursor-sdk"]);
+	assert.deepEqual(cur.providers, []);
+	assert.deepEqual(cur.cursorSdk, { keyEnv: "CURSOR_API_KEY" });
+	assert.deepEqual(validate(cur), [], "cursor-only: " + JSON.stringify(validate(cur)));
+});
+
+test("SaaS refuses Cursor SDK and Both; applyAgent stays on Pi", async () => {
+	const { applyAgent, agentOf, preset } = await import("../src/presets.ts");
+	for (const id of ["saas-ru", "saas-eu"] as const) {
+		const e = preset(id);
+		assert.equal(agentOf(e), "pi");
+		assert.deepEqual(e.runtimes, ["pi"]);
+		assert.equal(e.cursorSdk, undefined);
+		const forced = applyAgent(e, "cursor-sdk");
+		assert.deepEqual(forced.runtimes, ["pi"]);
+		assert.ok(forced.providers.length > 0);
+		const both = applyAgent(e, "both");
+		assert.deepEqual(both.runtimes, ["pi"]);
+		e.runtimes = ["pi", "cursor-sdk"];
+		e.cursorSdk = { keyEnv: "CURSOR_API_KEY" };
+		const problems = validate(e);
+		assert.ok(problems.length > 0, id + " accepted cursor-sdk");
+	}
+});
+
+test("deploySecrets lists CURSOR_API_KEY only when Cursor SDK is selected", async () => {
+	const { applyAgent, deploySecrets, preset } = await import("../src/presets.ts");
+	const names = (e: ReturnType<typeof preset>) => deploySecrets(e).map((x) => x.name);
+	assert.ok(!names(preset("saas-ru")).includes("CURSOR_API_KEY"));
+	assert.ok(names(preset("private-browser")).includes("CURSOR_API_KEY"));
+	assert.ok(names(applyAgent(preset("private-browser"), "cursor-sdk")).includes("CURSOR_API_KEY"));
+	assert.ok(!names(applyAgent(preset("private-browser"), "pi")).includes("CURSOR_API_KEY"));
+});

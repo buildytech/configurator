@@ -11,6 +11,7 @@ the install command. Live: https://buildytech.github.io/configurator/
 - Plans, credit packs and limits are data in the manifest (limits are set after cost measurement).
 - `edition.json` holds parameters only, never secrets. Keys are asked for by the installer on the operator's machine.
 
+- Agent step: Pi, Cursor SDK, or Both. Cursor SDK is a standalone agent (its key is CURSOR_API_KEY), not a model provider, and is disabled on SaaS profiles (the operator's Cursor key may not be resold; per-tenant BYOK is planned).
 - License tier first (ADR 0004): `regular` (private profiles, one user) or `extended` (SaaS, unlimited users); written
   to `license` in the manifest. SaaS editions end with **Deploy via GitHub**: the
   [buildytech/saas-template](https://github.com/buildytech/saas-template) "Use this template" link and the repository
