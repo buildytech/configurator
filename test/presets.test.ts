@@ -46,3 +46,37 @@ test("pi needs a provider", () => {
 	e.runtimes = ["cursor-sdk"];
 	assert.deepEqual(validate(e), []);
 });
+
+test("license tiers: regular is private only, extended runs every profile", async () => {
+	const { TIERS, tierFor, deploySecrets } = await import("../src/presets.ts");
+	assert.equal(tierFor("saas-ru"), "extended");
+	assert.equal(tierFor("private-browser"), "regular");
+	assert.deepEqual(TIERS.find((t) => t.id === "regular")!.profiles, ["private-server", "private-browser"]);
+	for (const p of PROFILES) {
+		assert.deepEqual(validate(preset(p.id, "extended")), [], p.id + " extended");
+	}
+	const bad = preset("saas-ru", "regular");
+	const problems = validate(bad);
+	assert.ok(problems.some((x) => x.message.startsWith("profile-tier")), JSON.stringify(problems));
+	const names = deploySecrets(preset("saas-ru")).map((x) => x.name);
+	for (const n of ["VPS_HOST", "VPS_USER", "SSH_KEY", "LICENSE_FILE", "SECRETS_AGE", "CP_YOOKASSA_SECRET_KEY", "CP_MASTER_KEY"]) assert.ok(names.includes(n), n);
+});
+
+test("security levels", () => {
+	const e = preset("saas-eu");
+	for (const s of ["hardware", "max"]) {
+		e.security = s;
+		assert.deepEqual(validate(e), [], s);
+	}
+	e.security = "paranoid";
+	assert.ok(validate(e).length > 0);
+});
+
+test("the vendored schema matches its pin (schema/SOURCE.json)", async () => {
+	const { readFileSync } = await import("node:fs");
+	const { createHash } = await import("node:crypto");
+	const src = JSON.parse(readFileSync(new URL("../schema/SOURCE.json", import.meta.url), "utf8"));
+	const sum = createHash("sha256").update(readFileSync(new URL("../schema/edition.schema.json", import.meta.url))).digest("hex");
+	assert.equal(src.repo, "buildytech/control-plane");
+	assert.equal(sum, src.sha256);
+});

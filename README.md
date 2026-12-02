@@ -1,6 +1,6 @@
 # VibeChat configurator
 
-A static page that builds an `edition.json` for VibeChat (ADR 0003 "Editions" in
+A static page that builds an `edition.json` for VibeChat (ADR 0003 "Editions" and ADR 0004 "Licenses" in
 [buildytech/vibechat-desktop](https://github.com/buildytech/vibechat-desktop/blob/main/docs/adr/0003-editions.md)) and
 the install command. Live: https://buildytech.github.io/configurator/
 
@@ -11,10 +11,18 @@ the install command. Live: https://buildytech.github.io/configurator/
 - Plans, credit packs and limits are data in the manifest (limits are set after cost measurement).
 - `edition.json` holds parameters only, never secrets. Keys are asked for by the installer on the operator's machine.
 
+- License tier first (ADR 0004): `regular` (private profiles, one user) or `extended` (SaaS, unlimited users); written
+  to `license` in the manifest. SaaS editions end with **Deploy via GitHub**: the
+  [buildytech/saas-template](https://github.com/buildytech/saas-template) "Use this template" link and the repository
+  Secrets the deploy workflow reads.
+- Security level (`security`: basic, hardware, max) for SaaS editions.
+
 ## The schema
 
-`schema/edition.schema.json` (JSON Schema 2020-12) is the one source of the manifest format. `buildytech/control-plane`
-vendors it at a pinned commit and checks the copy in its tests.
+The one source of the manifest format is `schemas/edition.schema.json` in
+[buildytech/control-plane](https://github.com/buildytech/control-plane/tree/main/schemas) (with the license schema and
+the compatibility table behind `control-plane edition check`). This repository vendors a copy in
+`schema/edition.schema.json`, pinned by commit and sha256 in `schema/SOURCE.json` and checked in the tests.
 
 ## Legal templates
 

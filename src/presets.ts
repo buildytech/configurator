@@ -146,8 +146,62 @@ export const PROFILES: { id: Profile; title: string; text: string }[] = [
 	{ id: "private-browser", title: "Private browser", text: "One user, own VPS, opened in a browser: a single isolated cell, a one-time sign-in token. Cursor SDK or Pi." }
 ];
 
+export type Tier = "regular" | "extended";
+
+/** License tiers (ADR 0004, Envato naming): the code is open, the license pays for rights, support, updates and content. */
+export const TIERS: { id: Tier; title: string; price: string; text: string; profiles: Profile[] }[] = [
+	{
+		id: "regular",
+		title: "Regular",
+		price: "5000 RUB",
+		text: "Private edition: one user (the owner), your own server, the Cursor SDK with your own key. 12 months of updates.",
+		profiles: ["private-server", "private-browser"]
+	},
+	{
+		id: "extended",
+		title: "Extended",
+		price: "from 20000 RUB",
+		text: "SaaS: unlimited users (a free team or paid external users), each tenant brings their own Cursor key or uses your provider gateway. 12 months of updates.",
+		profiles: ["saas-ru", "saas-eu", "private-server", "private-browser"]
+	}
+];
+
+/** The tier a profile is sold under by default. */
+export function tierFor(profile: Profile): Tier {
+	return profile.startsWith("saas-") ? "extended" : "regular";
+}
+
+/** The "Use this template" link of the SaaS template repository (Git is the control plane of an extended install). */
+export const TEMPLATE_REPO = "https://github.com/buildytech/saas-template";
+export const USE_TEMPLATE = "https://github.com/new?template_name=saas-template&template_owner=buildytech";
+
+/** The repository Secrets the deploy workflow reads: fixed ones plus the raw secret names of the edition. */
+export function deploySecrets(e: Edition): { name: string; what: string }[] {
+	const out = [
+		{ name: "VPS_HOST", what: "server host" },
+		{ name: "VPS_USER", what: "SSH user" },
+		{ name: "SSH_KEY", what: "private SSH key of that user" },
+		{ name: "VPS_KNOWN_HOSTS", what: "ssh-keyscan line of the server (recommended)" },
+		{ name: "LICENSE_FILE", what: "content of license.json" },
+		{ name: "SECRETS_AGE", what: "optional: age-encrypted env file instead of the raw secrets below" }
+	];
+	const seen = new Set<string>();
+	for (const p of e.providers) {
+		if (!seen.has(p.keyEnv)) {
+			seen.add(p.keyEnv);
+			out.push({ name: p.keyEnv, what: p.label + " API key" });
+		}
+	}
+	const bill = e.billing as { gateway?: string } | undefined;
+	if (bill?.gateway === "yookassa") out.push({ name: "CP_YOOKASSA_SHOP_ID", what: "YooKassa shop id" }, { name: "CP_YOOKASSA_SECRET_KEY", what: "YooKassa secret key" });
+	if (bill?.gateway === "robokassa")
+		out.push({ name: "CP_ROBOKASSA_LOGIN", what: "Robokassa login" }, { name: "CP_ROBOKASSA_PASSWORD1", what: "Robokassa password 1" }, { name: "CP_ROBOKASSA_PASSWORD2", what: "Robokassa password 2" });
+	out.push({ name: "CP_MASTER_KEY", what: "openssl rand -base64 32 (encrypts login provider secrets)" });
+	return out;
+}
+
 /** A fresh edition for a profile with the defaults the owner agreed on (ADR 0003). */
-export function preset(profile: Profile): Edition {
+export function preset(profile: Profile, tier?: Tier): Edition {
 	const ru = profile === "saas-ru";
 	const saas = profile.startsWith("saas-");
 	const contour = ru ? "ru" : "eu";
@@ -161,7 +215,8 @@ export function preset(profile: Profile): Edition {
 		channel: "stable",
 		runtimes: saas ? ["pi"] : ["pi", "cursor-sdk"],
 		providers,
-		templates: ["svelte", "react", "templ"]
+		templates: ["svelte", "react", "templ"],
+		license: tier ?? tierFor(profile)
 	};
 	if (saas) {
 		e.auth = ru ? { kind: "pocketbase" } : { kind: "oidc", issuers: [{ issuer: "https://auth.example.com", label: "Sign in", registration: "dcr" }] };

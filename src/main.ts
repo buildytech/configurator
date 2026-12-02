@@ -1,4 +1,4 @@
-import { PROFILES, PROVIDERS, TEMPLATES, installCommand, preset, type Edition, type Profile } from "./presets.ts";
+import { PROFILES, PROVIDERS, TEMPLATES, TIERS, TEMPLATE_REPO, USE_TEMPLATE, deploySecrets, installCommand, preset, tierFor, type Edition, type Profile, type Tier } from "./presets.ts";
 import { validate } from "./validate.ts";
 import { legalDocs } from "./legal.ts";
 
@@ -22,14 +22,28 @@ function render() {
 	app.replaceChildren();
 	app.append(
 		el("h1", {}, "VibeChat configurator"),
-		el("p", { class: "lead" }, "Choose a profile, providers, templates and plans. The result is an edition.json (parameters only, no secrets) and the install command. Keys are asked for by the installer on your server."),
-		el("h2", {}, "1. Profile")
+		el("p", { class: "lead" }, "Choose a license, a profile, providers, templates and plans. The result is an edition.json (parameters only, no secrets) and how to deploy it. Keys stay on your server or in your repository Secrets."),
+		el("h2", {}, "1. License")
 	);
+	const tier: Tier = (state.license as Tier | undefined) ?? tierFor(state.profile);
+	const tiers = el("div", { class: "grid", role: "group", "aria-label": "License" });
+	for (const t of TIERS) {
+		const b = el("button", { class: "card", type: "button", "aria-pressed": String(tier === t.id) }, el("h3", {}, t.title + " \u00b7 " + t.price), el("span", { class: "muted" }, t.text));
+		b.addEventListener("click", () => {
+			const profile = t.profiles.includes(state.profile) ? state.profile : t.profiles[0];
+			state = preset(profile, t.id);
+			history.replaceState(null, "", "#" + profile);
+			render();
+		});
+		tiers.append(b);
+	}
+	app.append(tiers, el("p", { class: "muted" }, "The code is open (Apache-2.0); the license pays for the right to run the edition, support, updates and the content channel (templates and the agent harness). Without a license file the product runs in base mode: one user, no paid content."));
+	app.append(el("h2", {}, "2. Profile"));
 	const grid = el("div", { class: "grid", role: "group", "aria-label": "Profile" });
-	for (const p of PROFILES) {
+	for (const p of PROFILES.filter((p) => TIERS.find((t) => t.id === tier)!.profiles.includes(p.id))) {
 		const b = el("button", { class: "card", type: "button", "aria-pressed": String(state.profile === p.id) }, el("h3", {}, p.title), el("span", { class: "muted" }, p.text));
 		b.addEventListener("click", () => {
-			state = preset(p.id);
+			state = preset(p.id, tier);
 			history.replaceState(null, "", "#" + p.id);
 			render();
 		});
@@ -44,7 +58,7 @@ function render() {
 	app.append(cols);
 
 	// Providers by contour.
-	left.append(el("h2", {}, "2. Model providers (" + (state.contour === "ru" ? "RU contour" : "EU/global") + ")"));
+	left.append(el("h2", {}, "3. Model providers (" + (state.contour === "ru" ? "RU contour" : "EU/global") + ")"));
 	const list = PROVIDERS[state.contour === "ru" ? "ru" : "eu"];
 	for (const item of list) {
 		const on = state.providers.some((p) => p.id === item.provider.id);
@@ -63,7 +77,7 @@ function render() {
 	}
 
 	// Templates.
-	left.append(el("h2", {}, "3. Project templates"));
+	left.append(el("h2", {}, "4. Project templates"));
 	for (const t of TEMPLATES) {
 		const cb = el("input", { type: "checkbox" }) as HTMLInputElement;
 		cb.checked = state.templates.includes(t.id);
@@ -75,7 +89,7 @@ function render() {
 	}
 
 	// Brand, domains, operator.
-	left.append(el("h2", {}, "4. Brand, domains, operator"));
+	left.append(el("h2", {}, "5. Brand, domains, operator"));
 	const b = (state.branding ??= {}) as Record<string, string>;
 	left.append(text("Service name", b.name, (v) => (b.name = v)));
 	left.append(text("App domain", b.appDomain, (v) => (b.appDomain = v)));
@@ -85,7 +99,7 @@ function render() {
 		left.append(text("Operator (legal entity)", l.operatorName, (v) => (l.operatorName = v)));
 		left.append(text("Operator contact email", l.operatorContact, (v) => (l.operatorContact = v)));
 		const a = state.auth as { kind: string; issuers?: { issuer: string; label?: string; registration: "dcr" }[] };
-		left.append(el("h2", {}, "5. Sign-in and billing"));
+		left.append(el("h2", {}, "6. Sign-in, billing, security"));
 		const sel = el("select") as HTMLSelectElement;
 		for (const k of ["pocketbase", "oidc"]) sel.append(el("option", { value: k, ...(a.kind === k ? { selected: "" } : {}) }, k === "pocketbase" ? "PocketBase users (email + password)" : "OpenID Connect issuer (RFC 7591 registration)"));
 		sel.addEventListener("change", () => {
@@ -99,6 +113,20 @@ function render() {
 		}
 		const bill = state.billing as Record<string, unknown>;
 		left.append(el("p", { class: "muted" }, `Billing: ${bill.gateway} in ${bill.currency}, mode ${bill.mode} (switch to "live" in the JSON once the shop is approved). Plans and limits are editable in the JSON (limits are set after cost measurement; price about 1.5x to 2x the cost).`));
+		const sec = el("select") as HTMLSelectElement;
+		const levels: [string, string][] = [
+			["basic", "basic: password + TOTP for critical actions"],
+			["hardware", "hardware: FIDO2 keys, signed edition commits"],
+			["max", "max: two hardware keys + TPM"]
+		];
+		const cur = (state.security as string | undefined) ?? "basic";
+		for (const [v, label] of levels) sec.append(el("option", { value: v, ...(cur === v ? { selected: "" } : {}) }, label));
+		sec.addEventListener("change", () => {
+			if (sec.value === "basic") delete state.security;
+			else state.security = sec.value;
+			render();
+		});
+		left.append(el("label", { class: "field" }, "Security level", sec));
 		const acc = state.access as Record<string, unknown>;
 		left.append(el("p", { class: "muted" }, `Access: signup ${acc.signup}, questionnaire ${acc.questionnaire}, preview moderation ${acc.previewModeration}.`));
 	}
@@ -132,7 +160,20 @@ function render() {
 		lb.addEventListener("click", () => download(d.id + ".md", d.text));
 		row.append(lb);
 	}
-	right.append(row, el("h2", {}, "Install"), el("pre", {}, installCommand(state)));
+	if (state.profile.startsWith("saas-")) {
+		right.append(row, el("h2", {}, "Deploy via GitHub"));
+		const steps = el("ol", {});
+		steps.append(
+			el("li", {}, el("a", { href: USE_TEMPLATE, target: "_blank", rel: "noopener" }, "Use this template"), " (", el("a", { href: TEMPLATE_REPO, target: "_blank", rel: "noopener" }, "buildytech/saas-template"), "): create your own private repository."),
+			el("li", {}, "Replace its edition.json with the one above and commit it" + (state.security && state.security !== "basic" ? " (signed: your key goes to allowed_signers)." : ".")),
+			el("li", {}, "Prepare the server once with the install command below."),
+			el("li", {}, "Set the repository Secrets:", el("ul", {}, ...deploySecrets(state).map((x) => el("li", {}, el("code", {}, x.name), " \u2014 " + x.what)))),
+			el("li", {}, "Run the deploy workflow (dry run first). Every push of edition.json deploys again; check-update tells you about new releases.")
+		);
+		right.append(steps, el("h2", {}, "Server preparation"), el("pre", {}, installCommand(state)));
+	} else {
+		right.append(row, el("h2", {}, "Install"), el("pre", {}, installCommand(state)));
+	}
 	right.append(
 		el(
 			"p",
